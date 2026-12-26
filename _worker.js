@@ -3258,6 +3258,14 @@ const MIME = {
     map: "application/json; charset=utf-8",
 };
 
+/**
+ * 管理页静态资源版本号（__ADMIN_VER__ 的运行时替换值）。
+ * 由 build 脚本（scripts/build-pages.mjs）在打包时按资源内容哈希算出并替换进 `_worker.js`；
+ * 若未经过构建脚本（直接上传源码），这里读到的仍是占位符，页面会带上 `?v=__ADMIN_VER__`，
+ * 唯一后果是浏览器缓存命中率略低——不影响功能，但建议跑一次构建脚本。
+ */
+const ADMIN_VERSION = "fe6c75d29488";
+
 async function serveAdminAsset(env, url) {
     const base = rawBase(env);
     let file = url.pathname.slice("/admin/".length);
@@ -3266,6 +3274,7 @@ async function serveAdminAsset(env, url) {
 
     let upstream;
     try {
+        // 上游（raw）缓存 5 分钟即可，最终交给浏览器的是 no-store（见下方响应头）
         upstream = await fetch(`${base}/${file}`, { cf: { cacheEverything: true, cacheTtl: 300 } });
     } catch (e) {
         return text(`上游请求失败：${errText(e)}`, 502);
@@ -3277,7 +3286,13 @@ async function serveAdminAsset(env, url) {
     // Content-Encoding / Content-Length，也不需要 ACAO（同源使用）。
     const headers = new Headers();
     headers.set("content-type", MIME[ext] || "application/octet-stream");
-    headers.set("cache-control", "public, max-age=300, must-revalidate");
+    // 管理页资产必须 no-store：否则浏览器 / 边缘会按 max-age 缓存旧 HTML、旧 JS、旧 CSS，
+    // 部署了新版本也要等缓存过期才能看到（这是"部署了还是旧版"的元凶之一）。
+    headers.set("cache-control", "no-store");
+    if (ext === "html") {
+        const body = (await upstream.text()).split("__ADMIN_VER__").join(ADMIN_VERSION);
+        return new Response(body, { status: 200, headers });
+    }
     return new Response(upstream.body, { status: 200, headers });
 }
 

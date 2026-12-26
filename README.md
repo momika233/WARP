@@ -42,6 +42,22 @@
 
 ---
 
+### 🧱 构建与缓存（管理页静态资源）
+
+管理页的 `app.css` / `qr.js` / `app.js` 由 `/admin/index.html` 引用，引用里带版本号占位符 `?v=__ADMIN_VER__`。
+发布前跑一次构建脚本，生成按资源内容哈希的版本号并写入 `_worker.js`：
+
+```bash
+node scripts/build-pages.mjs     # 生成版本号 v=<hash> 写入 _worker.js 的 ADMIN_VERSION
+```
+
+- `serveAdminAsset` 对 `/admin/*` 一律返回 `cache-control: no-store`，
+  并把 html 里的 `__ADMIN_VER__` 替换成当前 `ADMIN_VERSION`，因此每次改动都会得到新 URL、绕过浏览器与边缘缓存。
+- 版本号只随 `admin/` 资源内容变化而变（内容不变则 URL 稳定），避免不必要的缓存失效。
+- 未跑构建脚本也能正常工作：页面会带字面量 `?v=__ADMIN_VER__`，只是缓存命中率略低；建议上传前先跑一次。
+
+---
+
 ### 🛠 Pages 上传 部署方法 
 
 1. 部署 CF Pages：
